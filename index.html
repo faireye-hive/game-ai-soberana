@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hive Node Runner - Lottery Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Share Tech Mono', monospace;
+            background-color: #050505;
+            color: #e31b3c;
+            overflow-x: hidden;
+        }
+        
+        /* CRT Scanline Effect */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.2) 50%,
+                rgba(0,0,0,0.2)
+            );
+            background-size: 100% 4px;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .neon-border {
+            box-shadow: 0 0 5px #e31b3c, 0 0 10px #e31b3c;
+            border: 1px solid #e31b3c;
+        }
+
+        .neon-text {
+            text-shadow: 0 0 5px #e31b3c;
+        }
+
+        .hud-panel {
+            background: rgba(10, 10, 10, 0.9);
+            border: 1px solid #333;
+            border-left: 4px solid #e31b3c;
+        }
+
+        .btn-action {
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            cursor: pointer;
+        }
+        .btn-action:hover {
+            background: #e31b3c;
+            color: #000;
+            box-shadow: 0 0 15px #e31b3c;
+        }
+        .btn-action:active {
+            transform: scale(0.98);
+        }
+
+        .log-entry {
+            margin-bottom: 4px;
+            border-bottom: 1px dashed #333;
+            padding-bottom: 2px;
+        }
+        .log-success { color: #00ff00; text-shadow: 0 0 5px #00ff00; }
+        .log-danger { color: #ff0000; text-shadow: 0 0 5px #ff0000; }
+        .log-info { color: #00ffff; }
+        .log-gold { color: #fbbf24; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #000; }
+        ::-webkit-scrollbar-thumb { background: #e31b3c; }
+
+        #game-screen, #game-over-screen { display: none; }
+        
+        @keyframes glitch {
+            0% { transform: translate(0) }
+            20% { transform: translate(-2px, 2px) }
+            40% { transform: translate(-2px, -2px) }
+            60% { transform: translate(2px, 2px) }
+            80% { transform: translate(2px, -2px) }
+            100% { transform: translate(0) }
+        }
+        .glitch-effect {
+            animation: glitch 0.3s cubic-bezier(.25, .46, .45, .94) both infinite;
+        }
+
+        /* Money ticker animation */
+        @keyframes tickUp {
+            0% { transform: translateY(0); color: #fff; }
+            50% { transform: translateY(-2px); color: #00ff00; }
+            100% { transform: translateY(0); color: #4ade80; }
+        }
+        .ticking {
+            animation: tickUp 0.2s ease-out;
+        }
+        
+        /* Dice Shake Animation */
+        @keyframes shake {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(5deg); }
+            50% { transform: rotate(-5deg); }
+            75% { transform: rotate(5deg); }
+            100% { transform: rotate(0deg); }
+        }
+        .shake-dice {
+            animation: shake 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <div class="scanlines"></div>
+
+    <!-- HEADER -->
+    <header class="p-4 border-b border-red-900 flex justify-between items-center bg-black z-10">
+        <h1 class="text-2xl md:text-3xl font-bold neon-text">HIVE NODE RUNNER <span class="text-xs text-white opacity-50">v1.4 Lotto</span></h1>
+        <div id="connection-status" class="text-xs text-gray-500">DESCONECTADO</div>
+    </header>
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen" class="flex-1 flex flex-col items-center justify-center p-4">
+        <div class="hud-panel p-8 max-w-md w-full neon-border text-center">
+            <div class="mb-6 text-6xl">👾</div>
+            <h2 class="text-xl mb-4">IDENTIFICAÇÃO NECESSÁRIA</h2>
+            <p class="text-sm text-gray-400 mb-6">Insira seu username da Hive para acessar o sistema.</p>
+            
+            <input type="text" id="username-input" placeholder="ex: seu_usuario" class="w-full bg-black border border-red-800 p-3 text-center text-white mb-4 focus:outline-none focus:border-red-500 uppercase">
+            
+            <button onclick="startGame()" class="btn-action w-full py-3 border border-red-600 text-red-500 font-bold">
+                INICIAR SESSÃO
+            </button>
+            <p class="mt-4 text-xs text-gray-600">Requer extensão Hive Keychain para salvar.</p>
+        </div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div id="game-over-screen" class="flex-1 flex-col items-center justify-center p-4 absolute inset-0 z-40 bg-black bg-opacity-95">
+        <div class="hud-panel p-8 max-w-md w-full border-red-600 border-2 text-center">
+            <div class="mb-4 text-6xl animate-pulse">💀</div>
+            <h2 class="text-3xl text-red-600 font-bold mb-2 glitch-effect">FALHA CRÍTICA</h2>
+            <p class="text-gray-300 mb-4">CONEXÃO COM O NODE PERDIDA.</p>
+            
+            <div class="bg-red-900 bg-opacity-20 p-4 mb-6 rounded border border-red-800">
+                <p class="text-sm text-red-300">STATUS:</p>
+                <p class="text-xl text-white">SISTEMA COMPROMETIDO</p>
+                <p class="text-xs text-red-400 mt-2">Penalidade de recuperação: -30% CRÉDITOS</p>
+            </div>
+
+            <button onclick="respawnPlayer()" class="btn-action w-full py-3 border border-red-500 text-red-500 hover:bg-red-900 font-bold">
+                REINICIAR KERNEL (RESET MONSTRO NÍVEL 1)
+            </button>
+        </div>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="flex-1 overflow-hidden p-2 md:p-6 flex flex-col md:flex-row gap-4">
+        
+        <!-- Left Column: Stats & Controls -->
+        <div class="w-full md:w-1/3 flex flex-col gap-4 overflow-y-auto">
+            
+            <!-- Player Stats -->
+            <div class="hud-panel p-4">
+                <h3 class="text-lg border-b border-red-900 mb-3 pb-1 text-white">ESTADO DO OPERADOR</h3>
+                <div class="grid grid-cols-2 gap-2 text-sm">
+                    <div class="text-gray-400">OPERADOR:</div>
+                    <div id="display-username" class="text-right text-white font-bold">---</div>
+                    
+                    <div class="text-gray-400">NÍVEL:</div>
+                    <div id="display-lvl" class="text-right text-yellow-400">1</div>
+                    
+                    <div class="text-gray-400">HP:</div>
+                    <div class="text-right text-red-400"><span id="display-hp">100</span>/<span id="display-max-hp">100</span></div>
+                    
+                    <div class="text-gray-400">CRÉDITOS (HBD):</div>
+                    <div id="display-gold" class="text-right text-green-400 font-mono text-lg">0.000</div>
+                </div>
+                
+                <!-- XP Bar -->
+                <div class="mt-4">
+                    <div class="flex justify-between text-xs text-gray-500 mb-1">
+                        <span>PROGRESSO DE DADOS</span>
+                        <span id="display-xp-text">0 / 100</span>
+                    </div>
+                    <div class="w-full h-2 bg-gray-900 border border-gray-800">
+                        <div id="xp-bar" class="h-full bg-blue-500 w-0 transition-all duration-300"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Upgrades -->
+            <div class="hud-panel p-4 flex-1">
+                <h3 class="text-lg border-b border-red-900 mb-3 pb-1 text-white">UPGRADES DE SISTEMA</h3>
+                <div class="space-y-3">
+                    <!-- Attack -->
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="text-sm text-white">VÍRUS (ATK)</div>
+                            <div class="text-xs text-gray-500">Nível: <span id="lvl-atk">1</span></div>
+                        </div>
+                        <button onclick="upgradeStat('atk')" class="btn-action px-3 py-1 border border-red-800 text-xs" id="btn-upg-atk">
+                            UPGRADE (50 CR)
+                        </button>
+                    </div>
+                    <!-- Defense -->
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="text-sm text-white">FIREWALL (DEF)</div>
+                            <div class="text-xs text-gray-500">Nível: <span id="lvl-def">1</span></div>
+                        </div>
+                        <button onclick="upgradeStat('def')" class="btn-action px-3 py-1 border border-red-800 text-xs" id="btn-upg-def">
+                            UPGRADE (50 CR)
+                        </button>
+                    </div>
+                    <!-- HP -->
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="text-sm text-white">COLETE (HP)</div>
+                            <div class="text-xs text-gray-500">Nível: <span id="lvl-hp">100</span></div>
+                        </div>
+                        <button onclick="upgradeStat('hp')" class="btn-action px-3 py-1 border border-red-800 text-xs" id="btn-upg-hp">
+                            UPGRADE (50 CR)
+                        </button>
+                    </div>
+                    
+                    <!-- NEW SKILL: MINER BOT -->
+                    <div class="flex justify-between items-center bg-blue-900 bg-opacity-20 p-1 rounded border border-blue-800">
+                        <div>
+                            <div class="text-sm text-blue-300 font-bold">MINER BOT (HBD/s)</div>
+                            <div class="text-xs text-gray-400">Taxa: <span id="lvl-miner-rate" class="text-green-400">0.000</span>/s</div>
+                        </div>
+                        <button onclick="upgradeStat('miner')" class="btn-action px-3 py-1 border border-blue-600 text-blue-400 text-xs hover:bg-blue-800" id="btn-upg-miner">
+                            COMPRAR (100)
+                        </button>
+                    </div>
+
+                    <!-- LOTTERY SECTION -->
+                    <div class="mt-4 pt-4 border-t border-purple-800">
+                        <h4 class="text-sm text-purple-400 mb-2 font-bold text-center">DARK WEB LOTTERY</h4>
+                        <div class="bg-purple-900 bg-opacity-20 p-2 rounded border border-purple-600 flex flex-col gap-2">
+                            <div class="flex justify-between text-xs text-gray-400">
+                                <span>Custo: 500 HBD</span>
+                                <span>Prêmio máx: 50x</span>
+                            </div>
+                            <button onclick="playLottery()" id="btn-lottery" class="btn-action w-full py-3 bg-purple-900 bg-opacity-50 border border-purple-500 text-purple-300 hover:text-white hover:bg-purple-600 hover:shadow-[0_0_15px_#a855f7] flex items-center justify-center gap-2 text-sm font-bold">
+                                <span class="text-xl">🎲</span> APOSTAR (500)
+                            </button>
+                            <div class="text-[10px] text-center text-gray-500 leading-tight">
+                                50x (0.5%) | 10x (2.5%) | 5x (7%)<br>
+                                1x (15%) | 0.5x (30%) | 0x (45%)
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Blockchain Actions -->
+            <div class="hud-panel p-4 bg-black border border-blue-900 border-l-4 border-l-blue-600">
+                <h3 class="text-sm text-blue-400 mb-2">SINCRONIZAÇÃO BLOCKCHAIN</h3>
+                <div class="flex gap-2">
+                    <button onclick="saveGameToHive()" class="flex-1 btn-action py-2 border border-blue-600 text-blue-400 text-xs font-bold flex items-center justify-center gap-2">
+                        <span>💾</span> SALVAR
+                    </button>
+                    <button onclick="loadGameFromHive()" class="flex-1 btn-action py-2 border border-purple-600 text-purple-400 text-xs font-bold flex items-center justify-center gap-2">
+                        <span>☁️</span> CARREGAR
+                    </button>
+                </div>
+                <div id="blockchain-msg" class="mt-2 text-xs text-center text-gray-500 h-4"></div>
+            </div>
+        </div>
+
+        <!-- Center/Right: Combat & Logs -->
+        <div class="w-full md:w-2/3 flex flex-col gap-4">
+            
+            <!-- Battle Screen (Updated Layout) -->
+            <div class="hud-panel p-4 h-64 md:h-1/2 relative flex flex-col justify-between bg-gray-900 bg-opacity-50 overflow-hidden">
+                
+                <!-- Enemy Area -->
+                <div class="flex-1 flex items-center justify-center relative w-full">
+                    <!-- Enemy Visual -->
+                    <div id="enemy-container" class="text-center transition-all duration-100 z-0">
+                        <div id="enemy-emoji" class="text-6xl md:text-8xl mb-2 filter drop-shadow-lg shadow-red-500">👹</div>
+                        <h2 id="enemy-name" class="text-xl text-white font-bold">NODE CORROMPIDO</h2>
+                        <div class="w-48 h-4 bg-gray-800 border border-gray-600 mx-auto mt-2 relative">
+                            <div id="enemy-hp-bar" class="h-full bg-red-600 w-full transition-all duration-200"></div>
+                            <div id="enemy-hp-text" class="absolute top-0 left-0 w-full text-center text-xs text-white leading-4">100/100</div>
+                        </div>
+                    </div>
+
+                    <!-- Click Overlay (Attacks) -->
+                    <div onclick="attackEnemy()" class="absolute inset-0 cursor-crosshair z-10 hover:bg-red-500 hover:bg-opacity-5 active:bg-opacity-10 flex items-center justify-center">
+                        <span class="text-gray-500 opacity-20 text-sm pointer-events-none">CLIQUE PARA HACKEAR</span>
+                    </div>
+                    
+                    <!-- Damage Number Popup Container -->
+                    <div id="dmg-popup-container" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+                </div>
+
+                <!-- New Player Battle HUD (Footer) -->
+                <div class="z-20 mt-2 pt-2 border-t border-gray-700 bg-black bg-opacity-80 p-2 flex items-center gap-3 rounded">
+                    <!-- HP Bar -->
+                    <div class="flex-1">
+                        <div class="flex justify-between text-xs text-gray-300 mb-1">
+                            <span class="font-bold text-white">SEU STATUS (HP)</span>
+                            <span id="battle-hp-text">100/100</span>
+                        </div>
+                        <div class="w-full h-3 bg-gray-800 border border-gray-600 relative">
+                            <div id="battle-hp-bar" class="h-full bg-green-500 w-full transition-all duration-200"></div>
+                        </div>
+                    </div>
+                    <!-- Quick Heal Button -->
+                    <button onclick="healPlayer()" class="btn-action px-4 py-2 border border-green-600 text-green-400 text-xs font-bold whitespace-nowrap hover:bg-green-900 shadow-[0_0_10px_rgba(0,255,0,0.2)]">
+                        REPARAR (20 CR)
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Terminal Log -->
+            <div class="hud-panel p-4 flex-1 flex flex-col min-h-[200px]">
+                <div class="flex justify-between items-center mb-2 border-b border-gray-800 pb-2">
+                    <span class="text-sm text-gray-400">TERMINAL DE SISTEMA</span>
+                    <button onclick="clearLog()" class="text-xs text-gray-600 hover:text-white">LIMPAR</button>
+                </div>
+                <div id="game-log" class="flex-1 overflow-y-auto font-mono text-xs md:text-sm text-gray-300 h-full max-h-[200px] md:max-h-full">
+                    <div class="log-entry text-yellow-500">Sistema inicializado... aguardando input.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const GAME_ID = 'hive_nexus_rpg_v1'; 
+        const API_URL = `https://hafsql-api.mahdiyari.info/operations/custom_json/${GAME_ID}`;
+
+        // --- GAME STATE ---
+        let player = {
+            username: '',
+            level: 1,
+            xp: 0,
+            xpToNext: 100,
+            hp: 100,
+            maxHp: 100,
+            gold: 0.000,
+            atk: 1,
+            def: 1,
+            stage: 1,
+            miningLevel: 0
+        };
+
+        let currentEnemy = null;
+        let miningInterval = null;
+
+        // --- ENEMIES DATABASE ---
+        const enemies = [
+            { name: "Bug Menor", emoji: "🐛", hp: 30, xp: 10, gold: 5, dmg: 2 },
+            { name: "Glitch Instável", emoji: "👾", hp: 60, xp: 20, gold: 12, dmg: 5 },
+            { name: "Firewall Zombie", emoji: "🧟", hp: 120, xp: 45, gold: 25, dmg: 8 },
+            { name: "Ghostrunner", emoji: "👻", hp: 250, xp: 80, gold: 50, dmg: 15 },
+            { name: "Daemon Hunter", emoji: "👺", hp: 550, xp: 130, gold: 80, dmg: 20 },
+            { name: "IA Soberana", emoji: "🤖", hp: 1000, xp: 500, gold: 200, dmg: 30 },
+            { name: "Alien Zombie", emoji: "👽", hp: 1300, xp: 600, gold: 300, dmg: 35 }
+        ];
+
+        // --- CORE FUNCTIONS ---
+
+        function startGame() {
+            const user = document.getElementById('username-input').value.trim().toLowerCase();
+            if (!user) {
+                alert("Por favor, insira um nome de usuário.");
+                return;
+            }
+            player.username = user;
+            
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'flex';
+            document.getElementById('display-username').innerText = player.username;
+            document.getElementById('connection-status').innerText = "CONECTADO: " + player.username;
+            document.getElementById('connection-status').style.color = "#00ff00";
+
+            log(`Bem-vindo à rede, Operador @${player.username}.`, 'log-info');
+            spawnEnemy();
+            startMiningLoop(); 
+            updateUI();
+        }
+
+        function startMiningLoop() {
+            if (miningInterval) clearInterval(miningInterval);
+            
+            miningInterval = setInterval(() => {
+                if (player.miningLevel > 0) {
+                    const income = player.miningLevel * 0.1;
+                    player.gold += income;
+                    const goldEl = document.getElementById('display-gold');
+                    goldEl.classList.remove('ticking');
+                    void goldEl.offsetWidth; 
+                    goldEl.classList.add('ticking');
+                    updateUI();
+                }
+            }, 1000);
+        }
+
+        function spawnEnemy() {
+            let difficulty = Math.floor(player.level / 2);
+            if (difficulty >= enemies.length) difficulty = enemies.length - 1;
+            if (Math.random() > 0.7 && difficulty > 0) difficulty--;
+
+            const template = enemies[difficulty];
+            const scale = 1 + (player.stage * 0.1);
+
+            currentEnemy = {
+                ...template,
+                maxHp: Math.floor(template.hp * scale),
+                hp: Math.floor(template.hp * scale),
+                dmg: Math.floor(template.dmg * scale)
+            };
+
+            updateEnemyUI();
+            log(`Alvo detectado: ${currentEnemy.name} [HP: ${currentEnemy.hp}]`, 'text-white');
+        }
+
+        function attackEnemy() {
+            if (!currentEnemy || player.hp <= 0) return;
+
+            const variance = (Math.random() * 0.4) + 0.8;
+            const damage = Math.floor((player.atk * 5) * variance);
+            
+            currentEnemy.hp -= damage;
+            showFloatingText(damage, 'red');
+            
+            const enemyContainer = document.getElementById('enemy-container');
+            enemyContainer.classList.add('glitch-effect');
+            setTimeout(() => enemyContainer.classList.remove('glitch-effect'), 300);
+
+            if (currentEnemy.hp <= 0) {
+                winBattle();
+            } else {
+                enemyTurn();
+            }
+            updateEnemyUI();
+        }
+
+        function enemyTurn() {
+            const blocked = Math.floor(player.def * 1.5);
+            let damage = currentEnemy.dmg - (Math.random() * blocked);
+            if (damage < 1) damage = 1;
+            damage = Math.floor(damage);
+
+            player.hp -= damage;
+            if (player.hp <= 0) {
+                player.hp = 0;
+                updateUI();
+                triggerGameOver();
+            } else {
+                updateUI();
+            }
+        }
+
+        function triggerGameOver() {
+            log(`CRÍTICO! Sistema comprometido fatalmente.`, 'log-danger');
+            document.getElementById('game-screen').style.filter = 'blur(4px)';
+            document.getElementById('game-over-screen').style.display = 'flex';
+        }
+
+        function respawnPlayer() {
+            const lostGold = Math.floor(player.gold * 0.3);
+            player.gold -= lostGold;
+            if (player.gold < 0) player.gold = 0;
+
+            player.hp = player.maxHp;
+            player.stage = 1; 
+
+            document.getElementById('game-over-screen').style.display = 'none';
+            document.getElementById('game-screen').style.filter = 'none';
+            
+            log(`SISTEMA REINICIADO. Dificuldade resetada. Penalidade: -${lostGold.toFixed(2)} CR.`, 'text-yellow-500');
+            
+            spawnEnemy();
+            updateUI();
+        }
+
+        function winBattle() {
+            log(`Alvo ${currentEnemy.name} neutralizado.`, 'log-success');
+            
+            player.gold += currentEnemy.gold;
+            player.xp += currentEnemy.xp;
+            player.stage++; 
+
+            log(`Recompensas: +${currentEnemy.xp} XP, +${currentEnemy.gold} CR.`, 'text-green-300');
+
+            checkLevelUp();
+            spawnEnemy();
+            updateUI();
+        }
+
+        function checkLevelUp() {
+            if (player.xp >= player.xpToNext) {
+                player.level++;
+                player.xp -= player.xpToNext;
+                player.xpToNext = Math.floor(player.xpToNext * 1.5);
+                
+                player.maxHp += 20;
+                player.hp = player.maxHp;
+                player.atk++;
+                
+                log(`>>> LEVEL UP! Nível ${player.level} alcançado. <<<`, 'log-info');
+            }
+        }
+
+        // --- UPGRADES ---
+
+        function upgradeStat(type) {
+            let cost = 0;
+
+            if (type === 'atk') cost = 50 * player.atk;
+            if (type === 'def') cost = 50 * player.def;
+            if (type === 'hp')  cost = 50 * (player.maxHp / 20);
+            
+            if (type === 'miner') {
+                cost = Math.floor(100 * Math.pow(1.5, player.miningLevel));
+            }
+
+            if (player.gold >= cost) {
+                player.gold -= cost;
+
+                if (type === 'atk') player.atk++;
+                if (type === 'def') player.def++;
+                if (type === 'hp')  player.maxHp += 20;
+                if (type === 'miner') {
+                    player.miningLevel++;
+                    log(`Miner Bot comprado! Gerando ${(player.miningLevel * 0.1).toFixed(3)} HBD/s`, 'log-success');
+                } else {
+                    log(`Sistema atualizado: ${type.toUpperCase()} aprimorado.`, 'log-success');
+                }
+                
+                updateUI();
+            } else {
+                log(`Créditos insuficientes. Requer: ${cost.toFixed(0)}`, 'log-danger');
+            }
+        }
+
+        function healPlayer() {
+            const cost = 20;
+            if (player.hp >= player.maxHp) {
+                log("Sistemas já estão em integridade máxima.", 'text-gray-500');
+                return;
+            }
+
+            if (player.gold >= cost) {
+                player.gold -= cost;
+                player.hp = player.maxHp;
+                log("Reparo de sistema completo.", 'text-green-400');
+                updateUI();
+            } else {
+                log("Créditos insuficientes para reparo.", 'log-danger');
+            }
+        }
+
+        // --- LOTTERY SYSTEM (New) ---
+        function playLottery() {
+            const cost = 500;
+            if (player.gold < cost) {
+                log(`Loteria requer ${cost} Créditos.`, 'log-danger');
+                return;
+            }
+
+            // Deduct cost
+            player.gold -= cost;
+
+            // Visual Shake
+            const btn = document.getElementById('btn-lottery');
+            btn.classList.add('shake-dice');
+            setTimeout(() => btn.classList.remove('shake-dice'), 500);
+
+            // RNG (0 to 100)
+            const roll = Math.random() * 100;
+            let multiplier = 0;
+            let msg = "";
+            let css = "";
+
+            // Chances:
+            // 0 - 0.5 (0.5%) -> 50x
+            // 0.5 - 3 (2.5%) -> 10x
+            // 3 - 10 (7%)    -> 5x
+            // 10 - 25 (15%)  -> 1x (Refund)
+            // 25 - 55 (30%)  -> 0.5x (Loss half)
+            // 55 - 100 (45%) -> 0x (Loss all)
+
+            if (roll < 0.5) { 
+                multiplier = 50; 
+                msg = "JACKPOT!!! 50X!!!"; 
+                css = "log-success font-bold text-lg";
+                playSound('win'); // Hypothetical
+            } else if (roll < 3) {
+                multiplier = 10; 
+                msg = "Grande Vitória! 10x"; 
+                css = "log-success font-bold";
+            } else if (roll < 10) {
+                multiplier = 5; 
+                msg = "Vitória Sólida! 5x"; 
+                css = "log-gold";
+            } else if (roll < 25) {
+                multiplier = 1; 
+                msg = "Reembolso. Tente de novo."; 
+                css = "text-gray-400";
+            } else if (roll < 55) {
+                multiplier = 0.5; 
+                msg = "Perda parcial. Recuperou metade."; 
+                css = "text-yellow-600";
+            } else {
+                multiplier = 0; 
+                msg = "Perda total. A casa venceu."; 
+                css = "log-danger";
+            }
+
+            const prize = cost * multiplier;
+            player.gold += prize;
+
+            log(`[LOTERIA] Rolou: ${roll.toFixed(2)}. ${msg} (+${prize})`, css);
+            updateUI();
+        }
+
+        // --- UI UPDATES ---
+
+        function updateUI() {
+            document.getElementById('display-lvl').innerText = player.level;
+            document.getElementById('display-hp').innerText = player.hp;
+            document.getElementById('display-max-hp').innerText = player.maxHp;
+            document.getElementById('display-gold').innerText = player.gold.toFixed(3);
+            
+            document.getElementById('lvl-atk').innerText = player.atk;
+            document.getElementById('lvl-def').innerText = player.def;
+            document.getElementById('lvl-hp').innerText = player.maxHp;
+            
+            document.getElementById('lvl-miner-rate').innerText = (player.miningLevel * 0.1).toFixed(3);
+
+            const pct = Math.min(100, (player.xp / player.xpToNext) * 100);
+            document.getElementById('xp-bar').style.width = `${pct}%`;
+            document.getElementById('display-xp-text').innerText = `${player.xp} / ${player.xpToNext}`;
+
+            const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+            const barEl = document.getElementById('battle-hp-bar');
+            barEl.style.width = `${hpPct}%`;
+            document.getElementById('battle-hp-text').innerText = `${player.hp}/${player.maxHp}`;
+            
+            barEl.classList.remove('bg-green-500', 'bg-yellow-500', 'bg-red-500', 'bg-red-600');
+            if (hpPct < 30) barEl.classList.add('bg-red-600');
+            else if (hpPct < 60) barEl.classList.add('bg-yellow-500');
+            else barEl.classList.add('bg-green-500');
+
+            const atkCost = 50 * player.atk;
+            const defCost = 50 * player.def;
+            const hpCost = 50 * (player.maxHp / 20);
+            const minerCost = Math.floor(100 * Math.pow(1.5, player.miningLevel));
+
+            document.getElementById('btn-upg-atk').innerText = `UPGRADE (${atkCost})`;
+            document.getElementById('btn-upg-def').innerText = `UPGRADE (${defCost})`;
+            document.getElementById('btn-upg-hp').innerText = `UPGRADE (${hpCost})`;
+            document.getElementById('btn-upg-miner').innerText = `COMPRAR (${minerCost})`;
+        }
+
+        function updateEnemyUI() {
+            if(!currentEnemy) return;
+            document.getElementById('enemy-name').innerText = currentEnemy.name;
+            document.getElementById('enemy-emoji').innerText = currentEnemy.emoji;
+            
+            const hpPct = (currentEnemy.hp / currentEnemy.maxHp) * 100;
+            document.getElementById('enemy-hp-bar').style.width = `${hpPct}%`;
+            document.getElementById('enemy-hp-text').innerText = `${currentEnemy.hp}/${currentEnemy.maxHp}`;
+        }
+
+        function log(msg, cssClass = '') {
+            const logEl = document.getElementById('game-log');
+            const time = new Date().toLocaleTimeString();
+            const div = document.createElement('div');
+            div.className = `log-entry ${cssClass}`;
+            div.innerText = `[${time}] ${msg}`;
+            logEl.appendChild(div);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('game-log').innerHTML = '';
+        }
+
+        function showFloatingText(text, color) {
+            const container = document.getElementById('dmg-popup-container');
+            const el = document.createElement('div');
+            el.innerText = `-${text}`;
+            el.className = `absolute text-2xl font-bold text-${color}-500 transition-all duration-500 ease-out`;
+            
+            const x = 50 + (Math.random() * 20 - 10);
+            const y = 50 + (Math.random() * 20 - 10);
+            
+            el.style.left = `${x}%`;
+            el.style.top = `${y}%`;
+            
+            container.appendChild(el);
+
+            requestAnimationFrame(() => {
+                el.style.transform = `translateY(-50px) scale(1.5)`;
+                el.style.opacity = '0';
+            });
+
+            setTimeout(() => el.remove(), 500);
+        }
+
+        // --- HIVE BLOCKCHAIN INTEGRATION ---
+
+        function saveGameToHive() {
+            const msgEl = document.getElementById('blockchain-msg');
+            
+            if (!window.hive_keychain) {
+                alert("Extensão Hive Keychain não encontrada! Instale para salvar na blockchain.");
+                return;
+            }
+
+            msgEl.innerText = "Preparando dados...";
+            msgEl.className = "mt-2 text-xs text-center text-yellow-500";
+
+            const saveData = {
+                app: "hive_nexus_rpg",
+                ver: 1.1,
+                ts: Date.now(),
+                data: {
+                    level: player.level,
+                    xp: player.xp,
+                    xpToNext: player.xpToNext,
+                    gold: player.gold,
+                    atk: player.atk,
+                    def: player.def,
+                    maxHp: player.maxHp,
+                    stage: player.stage,
+                    miningLevel: player.miningLevel
+                }
+            };
+
+            const jsonStr = JSON.stringify(saveData);
+
+            window.hive_keychain.requestCustomJson(
+                player.username,        
+                GAME_ID,                
+                'Posting',              
+                jsonStr,                
+                'Salvar progresso Hive Node', 
+                (response) => {
+                    if (response.success) {
+                        log("Progresso salvo na blockchain com sucesso!", "log-success");
+                        msgEl.innerText = "Salvo com Sucesso!";
+                        msgEl.className = "mt-2 text-xs text-center text-green-500";
+                    } else {
+                        log("Falha ao salvar: " + response.message, "log-danger");
+                        msgEl.innerText = "Erro ao Salvar";
+                        msgEl.className = "mt-2 text-xs text-center text-red-500";
+                    }
+                }
+            );
+        }
+
+        async function loadGameFromHive() {
+            const msgEl = document.getElementById('blockchain-msg');
+            msgEl.innerText = "Buscando na Blockchain...";
+            msgEl.className = "mt-2 text-xs text-center text-yellow-500";
+
+            try {
+                log("Consultando HAF SQL API...", "text-gray-500");
+                
+                const response = await fetch(API_URL, {
+                    method: 'GET',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                if (!response.ok) throw new Error("Falha na conexão com API");
+
+                const transactions = await response.json();
+
+                const mySaves = transactions
+                    .filter(tx => {
+                        if(tx.required_posting_auths && Array.isArray(tx.required_posting_auths)) {
+                             return tx.required_posting_auths.includes(player.username);
+                        }
+                        return tx.account === player.username;
+                    })
+                    .map(tx => {
+                        try {
+                            return { ...tx, parsedJson: JSON.parse(tx.json) };
+                        } catch (e) {
+                            return null;
+                        }
+                    })
+                    .filter(item => item && item.parsedJson && item.parsedJson.app === "hive_nexus_rpg") 
+                    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)); 
+
+                if (mySaves.length === 0) {
+                    log("Nenhum save encontrado para este usuário.", "log-danger");
+                    msgEl.innerText = "Sem saves encontrados";
+                    msgEl.className = "mt-2 text-xs text-center text-red-500";
+                    return;
+                }
+
+                const latestSave = mySaves[0].parsedJson.data;
+                
+                player.level = latestSave.level || 1;
+                player.xp = latestSave.xp || 0;
+                player.xpToNext = latestSave.xpToNext || 100;
+                player.gold = parseFloat(latestSave.gold) || 0;
+                player.atk = latestSave.atk || 1;
+                player.def = latestSave.def || 1;
+                player.maxHp = latestSave.maxHp || 100;
+                player.stage = latestSave.stage || 1;
+                player.miningLevel = latestSave.miningLevel || 0; 
+                player.hp = player.maxHp; 
+
+                updateUI();
+                startMiningLoop(); 
+                log(`Save carregado com sucesso! (Timestamp: ${mySaves[0].timestamp})`, "log-success");
+                msgEl.innerText = "Carregado!";
+                msgEl.className = "mt-2 text-xs text-center text-green-500";
+
+            } catch (error) {
+                console.error(error);
+                log("Erro ao carregar da API.", "log-danger");
+                msgEl.innerText = "Erro na API";
+                msgEl.className = "mt-2 text-xs text-center text-red-500";
+            }
+        }
+    </script>
+</body>
+</html>
