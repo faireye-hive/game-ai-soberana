@@ -1,0 +1,160 @@
+body {
+  font-family: "Share Tech Mono", monospace;
+  background-color: #050505;
+  color: #e31b3c;
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.scanlines {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0),
+    rgba(255, 255, 255, 0) 50%,
+    rgba(0, 0, 0, 0.1) 50%,
+    rgba(0, 0, 0, 0.1)
+  );
+  background-size: 100% 4px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.neon-text {
+  text-shadow: 0 0 5px #e31b3c;
+}
+.hud-panel {
+  background: rgba(10, 10, 10, 0.95);
+  border: 1px solid #333;
+  border-left: 4px solid #e31b3c;
+}
+
+.btn-action {
+  transition: all 0.2s;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-action:hover {
+  background: #e31b3c;
+  color: #000;
+  box-shadow: 0 0 15px #e31b3c;
+}
+.btn-action:active {
+  transform: scale(0.96);
+  background: #ff4d6d;
+}
+.btn-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: grayscale(100%);
+}
+
+.log-entry {
+  margin-bottom: 2px;
+  border-bottom: 1px dashed #222;
+  padding-bottom: 1px;
+}
+.log-success {
+  color: #00ff00;
+}
+.log-danger {
+  color: #ff0000;
+}
+.log-info {
+  color: #00ffff;
+}
+.log-reborn {
+  color: #facc15;
+  font-weight: bold;
+}
+.log-auto {
+  color: #a855f7;
+  opacity: 0.8;
+  font-size: 0.7rem;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #111;
+}
+::-webkit-scrollbar-thumb {
+  background: #e31b3c;
+  border-radius: 3px;
+}
+
+#game-screen,
+#game-over-screen {
+  display: none;
+}
+
+.glitch-effect {
+  animation: glitch 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both infinite;
+}
+@keyframes glitch {
+  0% {
+    transform: translate(0);
+  }
+  20% {
+    transform: translate(-2px, 2px);
+  }
+  40% {
+    transform: translate(-2px, -2px);
+  }
+  60% {
+    transform: translate(2px, 2px);
+  }
+  80% {
+    transform: translate(2px, -2px);
+  }
+  100% {
+    transform: translate(0);
+  }
+}
+.ticking {
+  animation: tickUp 0.2s ease-out;
+}
+@keyframes tickUp {
+  0% {
+    transform: translateY(0);
+    color: #fff;
+  }
+  50% {
+    transform: translateY(-2px);
+    color: #00ff00;
+  }
+  100% {
+    transform: translateY(0);
+    color: #4ade80;
+  }
+}
+.shake-dice {
+  animation: shake 0.5s ease-in-out;
+}
+@keyframes shake {
+  0% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(5deg);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+  75% {
+    transform: rotate(5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
